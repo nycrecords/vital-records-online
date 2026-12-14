@@ -88,6 +88,36 @@ npm run build   # build assets with webpack
 flask run       # start the flask server
 ```
 
+## Browse Pagination
+
+The Browse All page lets users reach every page of a result set, including result sets with millions of records.
+
+Every document in the Elasticsearch index has a unique integer `seq` field that reflects the browse order
+(certificate type, year, last name, borough, id) and the index is sorted on `seq`. Browse results are always ordered by `seq`.
+
+- Pages whose results fall within the first `BROWSE_MAX_RESULT_WINDOW` hits are fetched with a regular `from`/`size` query.
+- Deeper pages are located with `count` queries (`filters AND seq < value`) that search for a `seq` value just before the
+  requested page. The page is then fetched with `filters AND seq >= value`. Resolved positions are cached, and nearby pages
+  share the same cached position, so paging forward or backward from a deep page is cheap.
+
+**A reindex is required** after deploying this change so that every document has a `seq` value:
+
+```bash
+docker-compose run --rm manage es-recreate
+flask es-recreate # If running locally without Docker
+```
+
+Resolved page positions are cached in each app process for `BROWSE_CACHE_TIMEOUT` seconds, so restart the app (or wait for
+the timeout) after reindexing.
+
+Optional settings (environment variables):
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `BROWSE_PAGE_SIZE` | `50` | Number of records per page. |
+| `BROWSE_MAX_RESULT_WINDOW` | `10000` | Largest `from + size` used in a query. Must not exceed the index's `index.max_result_window` (10,000 by default). |
+| `BROWSE_CACHE_TIMEOUT` | `3600` | Seconds to cache resolved positions of deep pages. |
+
 ## Shell
 
 To open the interactive shell, run

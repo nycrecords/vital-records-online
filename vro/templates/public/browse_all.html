@@ -88,14 +88,55 @@
     </div>
 
     {% if num_results != "0" %}
-    <nav aria-label="Browse Results">
-        {{ pagination.links }}
-    </nav>
-
-    {% if pagination.total > 50 %}
-    <p class="center pt-2">Only the first 100 pages of results will display. Use filters to find relevant records.</p>
-    {% endif %}
-
+    <div class="container">
+        <p class="center pt-2" id="results-range">
+            Showing {{ pagination.first_result }}&ndash;{{ pagination.last_result }} of {{ pagination.total }} results
+        </p>
+        {% if pagination.last_page > 1 %}
+        <nav aria-label="Browse Results Pages">
+            <ul class="pagination flex-wrap">
+                {% set on_first = pagination.page == 1 %}
+                {% set on_last = pagination.page == pagination.last_page %}
+                <li class="page-item{% if on_first %} disabled{% endif %}">
+                    <a class="page-link" href="{{ pagination.page_url(1) }}" aria-label="First page"{% if on_first %} tabindex="-1" aria-disabled="true"{% endif %}>&laquo; First</a>
+                </li>
+                <li class="page-item{% if on_first %} disabled{% endif %}">
+                    <a class="page-link" href="{{ pagination.page_url(pagination.page - 1 if not on_first else 1) }}" aria-label="Previous page"{% if on_first %} tabindex="-1" aria-disabled="true"{% endif %}>&lsaquo; Prev</a>
+                </li>
+                {% for page_number in pagination.pages %}
+                    {% if page_number == pagination.page %}
+                    <li class="page-item active" aria-current="page">
+                        <span class="page-link">{{ "{:,}".format(page_number) }}<span class="sr-only"> (current page)</span></span>
+                    </li>
+                    {% else %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ pagination.page_url(page_number) }}" aria-label="Page {{ '{:,}'.format(page_number) }}">{{ "{:,}".format(page_number) }}</a>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+                <li class="page-item{% if on_last %} disabled{% endif %}">
+                    <a class="page-link" href="{{ pagination.page_url(pagination.page + 1 if not on_last else pagination.last_page) }}" aria-label="Next page"{% if on_last %} tabindex="-1" aria-disabled="true"{% endif %}>Next &rsaquo;</a>
+                </li>
+                <li class="page-item{% if on_last %} disabled{% endif %}">
+                    <a class="page-link" href="{{ pagination.page_url(pagination.last_page) }}" aria-label="Last page, page {{ '{:,}'.format(pagination.last_page) }}"{% if on_last %} tabindex="-1" aria-disabled="true"{% endif %}>Last &raquo;</a>
+                </li>
+            </ul>
+        </nav>
+        <form class="form-inline justify-content-center pt-2" id="go-to-page-form"
+              action="{{ url_for('public.browse_all') }}" method="get" role="form" novalidate>
+            {% for key, value in pagination.args.items() %}
+            <input type="hidden" name="{{ key }}" value="{{ value }}">
+            {% endfor %}
+            <label class="mr-2" for="go-to-page">Go to page</label>
+            <input class="form-control mr-2" type="number" id="go-to-page" name="page" inputmode="numeric"
+                   min="1" max="{{ pagination.last_page }}" step="1" value="{{ pagination.page }}" required
+                   aria-describedby="go-to-page-error" style="width: 9rem;">
+            <span class="mr-2">of {{ "{:,}".format(pagination.last_page) }}</span>
+            <button type="submit" class="btn btn-info">Go</button>
+            <div class="w-100 text-center text-danger small pt-1" id="go-to-page-error" aria-live="polite"></div>
+        </form>
+        {% endif %}
+    </div>
     {% endif %}
     <!-- .container -->
 </section>

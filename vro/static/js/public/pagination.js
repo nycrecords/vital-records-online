@@ -1,18 +1,41 @@
 "use strict";
 
+// Validates the "Go to page" form on the Browse All page before it is submitted.
 $(document).ready(function () {
-    $(".page-btn").click(function (e) {
-        e.preventDefault();
-        let current_page = $(".btn-dark").text().trim();
-        if ($(this).text().trim() === "»") {
-            $("#page").val(parseInt(current_page) + 1);
+    let $form = $("#go-to-page-form");
+    if (!$form.length) {
+        return;
+    }
+    let $input = $("#go-to-page");
+    let $error = $("#go-to-page-error");
+    let lastPage = parseInt($input.attr("max"), 10);
+
+    function validate() {
+        let raw = $.trim($input.val());
+        let page = Number(raw);
+        let message = "";
+        if (raw === "" || !Number.isInteger(page) || page < 1 || page > lastPage) {
+            message = "Enter a page number from 1 to " + lastPage.toLocaleString("en-US") + ".";
         }
-        else if ($(this).text().trim() === "«") {
-            $("#page").val(parseInt(current_page) - 1);
+        $input[0].setCustomValidity(message);
+        $input.attr("aria-invalid", message ? "true" : "false");
+        $error.text(message);
+        return !message;
+    }
+
+    $input.on("input", function () {
+        if ($error.text()) {
+            validate();
         }
-        else {
-            $("#page").val($(this).text().trim());
+    });
+
+    $form.on("submit", function (e) {
+        if (!validate()) {
+            e.preventDefault();
+            $input.focus();
+            return;
         }
-        $("#browse-all-form").submit();
+        // Normalize values such as "1e3" or "007" so the server receives a plain integer.
+        $input.val(Number($.trim($input.val())));
     });
 });

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 from azure.storage.blob import generate_blob_sas, BlobSasPermissions
-from elasticsearch_dsl import Search, Q
+from elasticsearch_dsl import Q
 from flask import (
     abort,
     Blueprint,
@@ -14,7 +14,6 @@ from flask import (
     request,
     url_for
 )
-from flask_paginate import Pagination
 from sqlalchemy.exc import DataError
 from sqlalchemy.orm.exc import NoResultFound
 
@@ -24,6 +23,14 @@ from vro.constants import (
 )
 from vro.extensions import cache, es
 from vro.models import Certificate
+from vro.search.pagination import (
+    BrowsePaginator,
+    clamp_page,
+    DEFAULT_CACHE_TIMEOUT,
+    DEFAULT_MAX_RESULT_WINDOW,
+    DEFAULT_PAGE_SIZE,
+    get_page_window
+)
 from vro.public.forms import (
     BrowseAllForm,
     SearchByNumberForm,
@@ -78,13 +85,10 @@ def browse_all():
     default_year_range_value = "{} - {}".format(cached_year_range.year_min, cached_year_range.year_max)
 
     form = BrowseAllForm()
-    page = request.args.get('page', 1, type=int)
+    page_size = current_app.config.get("BROWSE_PAGE_SIZE", DEFAULT_PAGE_SIZE)
+    index = current_app.config["ELASTICSEARCH_INDEX"]
 
-    # Set up variables for search
-    _from = (page-1)*50
-    size = _from + 50
     q_list = []
-
     for key, value in [
         ("cert_type", request.args.get("certificate_type", "")),
         ("number", request.args.get("number", "").lstrip("0")),
@@ -105,21 +109,22 @@ def browse_all():
                 q_list.append(Q("terms", cert_type=[certificate_types.MARRIAGE, certificate_types.MARRIAGE_LICENSE]))
             else:
                 q_list.append(Q("match", **{key: value}))
-    q = Q("bool", must=q_list)
-
-    # Create Search object
-    s = Search(using=es, index=current_app.config["ELASTICSEARCH_INDEX"]).query(q)
+    # Results are ordered by "seq" (browse order), so relevance scoring is not needed.
+    q = Q("bool", filter=q_list)
 
     # Call Elasticsearch count API to get number of documents matching query
-    count = es.count(index=current_app.config["ELASTICSEARCH_INDEX"], body=s.to_dict())["count"]
+    count = es.count(index=index, body={"query": q.to_dict()})["count"]
 
-    # Specify from/size parameters
-    s = s[_from:size]
+    # Invalid or out of range page numbers are clamped to the first/last page
+    page = clamp_page(request.args.get("page", 1, type=int), count, page_size)
 
-    # Sent search request to Elasticsearch
-    res = s.execute()
-
-    pagination_total = count if count < 5000 else 5000
+    paginator = BrowsePaginator(
+        es, index, q, count,
+        page_size=page_size,
+        max_result_window=current_app.config.get("BROWSE_MAX_RESULT_WINDOW", DEFAULT_MAX_RESULT_WINDOW),
+        cache_timeout=current_app.config.get("BROWSE_CACHE_TIMEOUT", DEFAULT_CACHE_TIMEOUT),
+    )
+    res = paginator.get_page(page) if count else []
 
     # If only one certificate is returned, go directly to the view certificate page
     if count == 1:
@@ -159,7 +164,23 @@ def browse_all():
                 remove_filters[key] = (value, new_url)
         current_args = request.args.to_dict()
 
-    pagination = Pagination(page=page, total=pagination_total, search=False, per_page=50, css_framework="bootstrap4")
+    # Pagination links keep the current filters and only change the page number
+    page_args = {key: value for key, value in request.args.items() if key != "page"}
+    last_page = paginator.last_page
+
+    def page_url(page_number):
+        return url_for("public.browse_all", **page_args, page=page_number)
+
+    pagination = {
+        "page": page,
+        "last_page": last_page,
+        "pages": get_page_window(page, last_page),
+        "first_result": format((page - 1) * page_size + 1 if count else 0, ",d"),
+        "last_result": format(min(page * page_size, count), ",d"),
+        "total": format(count, ",d"),
+        "page_url": page_url,
+        "args": page_args,
+    }
 
     return render_template("public/browse_all.html",
                            form=form,

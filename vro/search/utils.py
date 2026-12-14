@@ -21,13 +21,18 @@ def create_index():
         body={
             "settings": {
                 "index": {
-                    "sort.field": ["cert_type", "year", "last_name", "county"],
-                    "sort.order": ["asc", "asc", "asc", "asc"],
-                    "sort.missing": ["_last", "_last", "_last", "_last"]
+                    # Documents are physically stored in browse order so that sorting and range queries on
+                    # "seq" (used for deep pagination) are efficient.
+                    "sort.field": ["seq"],
+                    "sort.order": ["asc"],
+                    "sort.missing": ["_last"]
                 }
             },
             "mappings": {
                 "properties": {
+                    "seq": {
+                        "type": "long"
+                    },
                     "cert_type": {
                         "type": 'keyword',
                     },
@@ -69,7 +74,14 @@ def create_index():
     )
 
 def create_docs():
-    """Creates elasticsearch request docs for every certificate"""
+    """
+    Creates elasticsearch request docs for every certificate.
+
+    Certificates are read in browse order (cert_type, year, last_name, county, id) and each doc is assigned a unique,
+    increasing "seq" value reflecting that order. Browse results are sorted by "seq", which allows deep pages to be
+    located with count queries (see vro.search.pagination). Text columns use the "C" collation so the order matches
+    Elasticsearch's byte-wise keyword ordering; NULLs sort last.
+    """
     if not es:
         return
 
@@ -103,7 +115,12 @@ def create_docs():
         FROM certificates
             LEFT OUTER JOIN marriage_data AS marriage_data_1 ON certificates.id = marriage_data_1.certificate_id
         WHERE certificates.filename IS NOT NULL
-        GROUP BY certificates.id;
+        GROUP BY certificates.id
+        ORDER BY certificates.type::text COLLATE "C" ASC NULLS LAST,
+            certificates.year ASC NULLS LAST,
+            certificates.last_name COLLATE "C" ASC NULLS LAST,
+            certificates.county::text COLLATE "C" ASC NULLS LAST,
+            certificates.id ASC;
     """)
 
     count = 0
@@ -150,6 +167,7 @@ def create_docs():
                 "_id": c[0],
                 "_source": {
                     "id": c[0],
+                    "seq": count,
                     "cert_type": c[1],
                     "number": number,
                     "county": c[3],
