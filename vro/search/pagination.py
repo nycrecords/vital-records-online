@@ -107,10 +107,11 @@ class BrowsePaginator:
     :param max_result_window: largest ``from + size`` that may be requested (must not exceed the index's
                               ``index.max_result_window`` setting)
     :param cache_timeout: seconds to cache page anchors and seq bounds
+    :param request_timeout: seconds to wait for each Elasticsearch request (``None`` uses the client default)
     """
 
     def __init__(self, es, index, query, total, page_size=DEFAULT_PAGE_SIZE,
-                 max_result_window=DEFAULT_MAX_RESULT_WINDOW, cache_timeout=DEFAULT_CACHE_TIMEOUT):
+                 max_result_window=DEFAULT_MAX_RESULT_WINDOW, cache_timeout=DEFAULT_CACHE_TIMEOUT, request_timeout=None):
         if page_size < 1 or max_result_window < page_size:
             raise ValueError("Invalid pagination settings: page_size={}, max_result_window={}".format(
                 page_size, max_result_window))
@@ -121,6 +122,7 @@ class BrowsePaginator:
         self.page_size = page_size
         self.max_result_window = max_result_window
         self.cache_timeout = cache_timeout
+        self.request_timeout = request_timeout
         self.count_queries = 0
 
         # Deep pages are grouped into blocks of ``step`` hits that share a single cached anchor. Each anchor lies at
@@ -144,6 +146,7 @@ class BrowsePaginator:
 
     def _search(self):
         return (Search(using=self.es, index=self.index)
+                .params(request_timeout=self.request_timeout)
                 .query(self.query)
                 .sort({SEQ_FIELD: {"order": "asc"}})
                 .extra(track_total_hits=False))
@@ -151,13 +154,17 @@ class BrowsePaginator:
     def _count_below(self, value):
         self.count_queries += 1
         query = Q("bool", filter=[self.query, Q("range", **{SEQ_FIELD: {"lt": value}})])
-        return self.es.count(index=self.index, body={"query": query.to_dict()})["count"]
+        return self.es.count(index=self.index, body={"query": query.to_dict()},
+                             request_timeout=self.request_timeout)["count"]
 
     def _seq_bounds(self):
         key = self._cache_key + ":bounds"
         bounds = cache.get(key)
         if bounds is None:
-            s = Search(using=self.es, index=self.index).query(self.query).extra(size=0, track_total_hits=False)
+            s = (Search(using=self.es, index=self.index)
+                 .params(request_timeout=self.request_timeout)
+                 .query(self.query)
+                 .extra(size=0, track_total_hits=False))
             s.aggs.metric("min_seq", "min", field=SEQ_FIELD)
             s.aggs.metric("max_seq", "max", field=SEQ_FIELD)
             aggs = s.execute().aggregations

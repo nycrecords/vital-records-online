@@ -117,6 +117,13 @@ Optional settings (environment variables):
 | `BROWSE_PAGE_SIZE` | `100` | Number of records per page. Changing it changes which records a saved `?page=N` URL points to. |
 | `BROWSE_MAX_RESULT_WINDOW` | `10000` | Largest `from + size` used in a query. Must not exceed the index's `index.max_result_window` (10,000 by default). |
 | `BROWSE_CACHE_TIMEOUT` | `3600` | Seconds to cache resolved positions of deep pages. |
+| `BROWSE_ES_TIMEOUT` | `20` | Seconds to wait for each Elasticsearch request made by Browse All. Keep it below gunicorn's 120s timeout. |
+
+If Elasticsearch fails, times out, or rejects a request (connection errors, timeouts, 429, 5xx), Browse All returns a
+`503` page with a `Retry-After: 5` header instead of a 500. A missing `seq` value (no reindex) still surfaces as a 500.
+
+Pagination links use `rel="nofollow"`, and `/robots.txt` disallows paginated URLs (`Disallow: /*page=`) so crawlers
+do not walk every page. `/browse-all` itself is not blocked.
 
 ## Shell
 

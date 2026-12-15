@@ -23,6 +23,8 @@ BROWSE_PAGE_SIZE = env.int("BROWSE_PAGE_SIZE", default=100)
 BROWSE_MAX_RESULT_WINDOW = env.int("BROWSE_MAX_RESULT_WINDOW", default=10000)
 # Seconds to cache the resolved positions of deep pages
 BROWSE_CACHE_TIMEOUT = env.int("BROWSE_CACHE_TIMEOUT", default=3600)
+# Seconds to wait for each Elasticsearch request made by browse; keep below the gunicorn timeout (120s)
+BROWSE_ES_TIMEOUT = env.int("BROWSE_ES_TIMEOUT", default=20)
 
 # Database Settings
 SQLALCHEMY_DATABASE_URI = env.str("DATABASE_URL")

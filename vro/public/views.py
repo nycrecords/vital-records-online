@@ -4,11 +4,13 @@ from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 from azure.storage.blob import generate_blob_sas, BlobSasPermissions
+from elasticsearch.exceptions import TransportError
 from elasticsearch_dsl import Q
 from flask import (
     abort,
     Blueprint,
     current_app,
+    make_response,
     render_template,
     redirect,
     request,
@@ -112,19 +114,28 @@ def browse_all():
     # Results are ordered by "seq" (browse order), so relevance scoring is not needed.
     q = Q("bool", filter=q_list)
 
-    # Call Elasticsearch count API to get number of documents matching query
-    count = es.count(index=index, body={"query": q.to_dict()})["count"]
+    request_timeout = current_app.config.get("BROWSE_ES_TIMEOUT")
+    try:
+        # Call Elasticsearch count API to get number of documents matching query
+        count = es.count(index=index, body={"query": q.to_dict()}, request_timeout=request_timeout)["count"]
 
-    # Invalid or out of range page numbers are clamped to the first/last page
-    page = clamp_page(request.args.get("page", 1, type=int), count, page_size)
+        # Invalid or out of range page numbers are clamped to the first/last page
+        page = clamp_page(request.args.get("page", 1, type=int), count, page_size)
 
-    paginator = BrowsePaginator(
-        es, index, q, count,
-        page_size=page_size,
-        max_result_window=current_app.config.get("BROWSE_MAX_RESULT_WINDOW", DEFAULT_MAX_RESULT_WINDOW),
-        cache_timeout=current_app.config.get("BROWSE_CACHE_TIMEOUT", DEFAULT_CACHE_TIMEOUT),
-    )
-    res = paginator.get_page(page) if count else []
+        paginator = BrowsePaginator(
+            es, index, q, count,
+            page_size=page_size,
+            max_result_window=current_app.config.get("BROWSE_MAX_RESULT_WINDOW", DEFAULT_MAX_RESULT_WINDOW),
+            cache_timeout=current_app.config.get("BROWSE_CACHE_TIMEOUT", DEFAULT_CACHE_TIMEOUT),
+            request_timeout=request_timeout,
+        )
+        res = paginator.get_page(page) if count else []
+    except TransportError:
+        # Connection errors, timeouts, 429 and 5xx from Elasticsearch
+        current_app.logger.exception("Elasticsearch request failed while browsing")
+        response = make_response(render_template("503.html"), 503)
+        response.headers["Retry-After"] = "5"
+        return response
 
     # If only one certificate is returned, go directly to the view certificate page
     if count == 1:
@@ -193,6 +204,12 @@ def browse_all():
                            num_results=format(count, ",d"),
                            remove_filters=remove_filters,
                            certificate_types=certificate_types)
+
+
+@blueprint.route("/robots.txt", methods=["GET"])
+def robots_txt():
+    """Keep crawlers off paginated browse URLs; each page costs Elasticsearch work."""
+    return current_app.response_class("User-agent: *\nDisallow: /*page=\n", mimetype="text/plain")
 
 
 @blueprint.route("/view/<certificate_id>", methods=["GET"])

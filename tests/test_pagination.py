@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Test browse pagination, including pages beyond Elasticsearch's max_result_window."""
 import pytest
+from elasticsearch.exceptions import ConnectionTimeout, TransportError
 
 from vro.public import views
 from vro.search.pagination import BrowsePaginator, clamp_page, get_page_window, resolve_anchor
@@ -231,3 +232,58 @@ class TestBrowseAllPagination:
         res = testapp.get("/browse-all")
         assert res.status_code == 302
         assert res.location.endswith("/view/1")
+
+    def test_page_links_are_nofollow(self, testapp, fake_es):
+        fake_es(make_docs(500))
+        res = testapp.get("/browse-all", {"page": "3"})
+        links = res.html.select("a.page-link")
+        assert len(links) >= 7
+        assert all(link.get("rel") == ["nofollow"] for link in links)
+
+    @pytest.mark.parametrize("error", [
+        ConnectionTimeout("TIMEOUT", "timed out"),
+        TransportError(429, "es_rejected_execution_exception"),
+        TransportError(503, "unavailable"),
+    ])
+    @pytest.mark.parametrize("method", ["count", "search"])
+    def test_es_errors_return_503(self, testapp, fake_es, monkeypatch, error, method):
+        es = fake_es(make_docs(50))
+
+        def fail(*args, **kwargs):
+            raise error
+        monkeypatch.setattr(es, method, fail)
+
+        res = testapp.get("/browse-all", expect_errors=True)
+
+        assert res.status_code == 503
+        assert res.headers["Retry-After"] == "5"
+        assert "The service is busy" in res
+
+    def test_missing_seq_is_not_swallowed(self, testapp, fake_es):
+        docs = make_docs(50)
+        for d in docs:
+            d["seq"] = None
+        fake_es(docs, max_result_window=10)
+        with pytest.raises(Exception):
+            testapp.get("/browse-all", {"page": "4"})
+
+    def test_request_timeout_is_passed_to_es(self, testapp, fake_es, app):
+        es = fake_es(make_docs(50))
+        app.config["BROWSE_ES_TIMEOUT"] = 7
+        seen = []
+        original = es.count
+
+        def count(*args, **kwargs):
+            seen.append(kwargs.get("request_timeout"))
+            return original(*args, **kwargs)
+        es.count = count
+        testapp.get("/browse-all")
+        assert seen == [7]
+
+
+class TestRobotsTxt:
+    def test_robots_txt(self, testapp):
+        res = testapp.get("/robots.txt")
+        assert res.status_code == 200
+        assert res.content_type == "text/plain"
+        assert res.text == "User-agent: *\nDisallow: /*page=\n"

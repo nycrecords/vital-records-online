@@ -98,10 +98,10 @@
                 {% set on_first = pagination.page == 1 %}
                 {% set on_last = pagination.page == pagination.last_page %}
                 <li class="page-item{% if on_first %} disabled{% endif %}">
-                    <a class="page-link" href="{{ pagination.page_url(1) }}" aria-label="First page"{% if on_first %} tabindex="-1" aria-disabled="true"{% endif %}>&laquo; First</a>
+                    <a class="page-link" rel="nofollow" href="{{ pagination.page_url(1) }}" aria-label="First page"{% if on_first %} tabindex="-1" aria-disabled="true"{% endif %}>&laquo; First</a>
                 </li>
                 <li class="page-item{% if on_first %} disabled{% endif %}">
-                    <a class="page-link" href="{{ pagination.page_url(pagination.page - 1 if not on_first else 1) }}" aria-label="Previous page"{% if on_first %} tabindex="-1" aria-disabled="true"{% endif %}>&lsaquo; Prev</a>
+                    <a class="page-link" rel="nofollow" href="{{ pagination.page_url(pagination.page - 1 if not on_first else 1) }}" aria-label="Previous page"{% if on_first %} tabindex="-1" aria-disabled="true"{% endif %}>&lsaquo; Prev</a>
                 </li>
                 {% for page_number in pagination.pages %}
                     {% if page_number == pagination.page %}
@@ -110,15 +110,15 @@
                     </li>
                     {% else %}
                     <li class="page-item">
-                        <a class="page-link" href="{{ pagination.page_url(page_number) }}" aria-label="Page {{ '{:,}'.format(page_number) }}">{{ "{:,}".format(page_number) }}</a>
+                        <a class="page-link" rel="nofollow" href="{{ pagination.page_url(page_number) }}" aria-label="Page {{ '{:,}'.format(page_number) }}">{{ "{:,}".format(page_number) }}</a>
                     </li>
                     {% endif %}
                 {% endfor %}
                 <li class="page-item{% if on_last %} disabled{% endif %}">
-                    <a class="page-link" href="{{ pagination.page_url(pagination.page + 1 if not on_last else pagination.last_page) }}" aria-label="Next page"{% if on_last %} tabindex="-1" aria-disabled="true"{% endif %}>Next &rsaquo;</a>
+                    <a class="page-link" rel="nofollow" href="{{ pagination.page_url(pagination.page + 1 if not on_last else pagination.last_page) }}" aria-label="Next page"{% if on_last %} tabindex="-1" aria-disabled="true"{% endif %}>Next &rsaquo;</a>
                 </li>
                 <li class="page-item{% if on_last %} disabled{% endif %}">
-                    <a class="page-link" href="{{ pagination.page_url(pagination.last_page) }}" aria-label="Last page, page {{ '{:,}'.format(pagination.last_page) }}"{% if on_last %} tabindex="-1" aria-disabled="true"{% endif %}>Last &raquo;</a>
+                    <a class="page-link" rel="nofollow" href="{{ pagination.page_url(pagination.last_page) }}" aria-label="Last page, page {{ '{:,}'.format(pagination.last_page) }}"{% if on_last %} tabindex="-1" aria-disabled="true"{% endif %}>Last &raquo;</a>
                 </li>
             </ul>
         </nav>
