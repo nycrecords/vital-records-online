@@ -17,7 +17,7 @@ ELASTICSEARCH_URL = env.str("ELASTICSEARCH_URL")
 ELASTICSEARCH_INDEX = env.str("ELASTICSEARCH_INDEX")
 
 # Browse pagination settings
-BROWSE_PAGE_SIZE = env.int("BROWSE_PAGE_SIZE", default=50)
+BROWSE_PAGE_SIZE = env.int("BROWSE_PAGE_SIZE", default=100)
 # Pages whose hits fall within the first BROWSE_MAX_RESULT_WINDOW results use from/size directly. Deeper pages are
 # located with count queries on the "seq" field. Must not exceed the index's "index.max_result_window" (10,000).
 BROWSE_MAX_RESULT_WINDOW = env.int("BROWSE_MAX_RESULT_WINDOW", default=10000)

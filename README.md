@@ -114,7 +114,7 @@ Optional settings (environment variables):
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `BROWSE_PAGE_SIZE` | `50` | Number of records per page. |
+| `BROWSE_PAGE_SIZE` | `100` | Number of records per page. Changing it changes which records a saved `?page=N` URL points to. |
 | `BROWSE_MAX_RESULT_WINDOW` | `10000` | Largest `from + size` used in a query. Must not exceed the index's `index.max_result_window` (10,000 by default). |
 | `BROWSE_CACHE_TIMEOUT` | `3600` | Seconds to cache resolved positions of deep pages. |
 
